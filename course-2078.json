@@ -2,8 +2,8 @@
   "schema": 1,
   "courseId": 2078,
   "repository": "LearningOS/2026a-arceos-Zhruoshui",
-  "commit": "d72208aff62684e719fefd9600c39c62ac42b5b4",
-  "score": 100,
+  "commit": "c20810271282876643377121ecc389c1ff83f577",
+  "score": 300,
   "totalScore": 600,
   "exercises": [
     {
@@ -16,15 +16,15 @@
     {
       "name": "ramfs_rename",
       "max": 100,
-      "score": 0,
-      "status": "fail",
+      "score": 100,
+      "status": "pass",
       "exitCode": 0
     },
     {
       "name": "alt_alloc",
       "max": 100,
-      "score": 0,
-      "status": "fail",
+      "score": 100,
+      "status": "pass",
       "exitCode": 0
     },
     {
@@ -50,9 +50,9 @@
     }
   ],
   "student": "Zhruoshui",
-  "runId": "46235807367",
+  "runId": "46445396892",
   "runAttempt": "1",
   "upload": {
-    "status": "accepted"
+    "status": "pending"
   }
 }
