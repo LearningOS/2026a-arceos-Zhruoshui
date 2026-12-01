@@ -2,8 +2,8 @@
   "schema": 1,
   "courseId": 2078,
   "repository": "LearningOS/2026a-arceos-Zhruoshui",
-  "commit": "c70be995d39da9a8e86c0933069859fbb53c04d9",
-  "score": 400,
+  "commit": "2fe4c338394df1915c0dfa5119eca9cc8e10d485",
+  "score": 500,
   "totalScore": 600,
   "exercises": [
     {
@@ -37,8 +37,8 @@
     {
       "name": "sys_map",
       "max": 100,
-      "score": 0,
-      "status": "fail",
+      "score": 100,
+      "status": "pass",
       "exitCode": 0
     },
     {
@@ -50,9 +50,9 @@
     }
   ],
   "student": "Zhruoshui",
-  "runId": "46626654084",
+  "runId": "46663063589",
   "runAttempt": "1",
   "upload": {
-    "status": "accepted"
+    "status": "pending"
   }
 }
