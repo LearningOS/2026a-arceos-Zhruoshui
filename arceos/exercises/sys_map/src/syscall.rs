@@ -1,13 +1,15 @@
 #![allow(dead_code)]
 
-use core::ffi::{c_void, c_char, c_int};
-use axhal::arch::TrapFrame;
-use axhal::trap::{register_trap_handler, SYSCALL};
+use alloc::vec;
+use arceos_posix_api as api;
 use axerrno::LinuxError;
+use axhal::arch::TrapFrame;
+use axhal::paging::MappingFlags;
+use axhal::trap::{register_trap_handler, SYSCALL};
 use axtask::current;
 use axtask::TaskExtRef;
-use axhal::paging::MappingFlags;
-use arceos_posix_api as api;
+use core::ffi::{c_char, c_int, c_void};
+use memory_addr::{align_up_4k, VirtAddr, VirtAddrRange, PAGE_SIZE_4K};
 
 const SYS_IOCTL: usize = 29;
 const SYS_OPENAT: usize = 56;
@@ -100,9 +102,14 @@ bitflags::bitflags! {
 fn handle_syscall(tf: &TrapFrame, syscall_num: usize) -> isize {
     ax_println!("handle_syscall [{}] ...", syscall_num);
     let ret = match syscall_num {
-         SYS_IOCTL => sys_ioctl(tf.arg0() as _, tf.arg1() as _, tf.arg2() as _) as _,
+        SYS_IOCTL => sys_ioctl(tf.arg0() as _, tf.arg1() as _, tf.arg2() as _) as _,
         SYS_SET_TID_ADDRESS => sys_set_tid_address(tf.arg0() as _),
-        SYS_OPENAT => sys_openat(tf.arg0() as _, tf.arg1() as _, tf.arg2() as _, tf.arg3() as _),
+        SYS_OPENAT => sys_openat(
+            tf.arg0() as _,
+            tf.arg1() as _,
+            tf.arg2() as _,
+            tf.arg3() as _,
+        ),
         SYS_CLOSE => sys_close(tf.arg0() as _),
         SYS_READ => sys_read(tf.arg0() as _, tf.arg1() as _, tf.arg2() as _),
         SYS_WRITE => sys_write(tf.arg0() as _, tf.arg1() as _, tf.arg2() as _),
@@ -110,11 +117,11 @@ fn handle_syscall(tf: &TrapFrame, syscall_num: usize) -> isize {
         SYS_EXIT_GROUP => {
             ax_println!("[SYS_EXIT_GROUP]: system is exiting ..");
             axtask::exit(tf.arg0() as _)
-        },
+        }
         SYS_EXIT => {
             ax_println!("[SYS_EXIT]: system is exiting ..");
             axtask::exit(tf.arg0() as _)
-        },
+        }
         SYS_MMAP => sys_mmap(
             tf.arg0() as _,
             tf.arg1() as _,
@@ -131,16 +138,69 @@ fn handle_syscall(tf: &TrapFrame, syscall_num: usize) -> isize {
     ret
 }
 
-#[allow(unused_variables)]
 fn sys_mmap(
     addr: *mut usize,
     length: usize,
     prot: i32,
     flags: i32,
     fd: i32,
-    _offset: isize,
+    offset: isize,
 ) -> isize {
-    unimplemented!("no sys_mmap!");
+    syscall_body!(sys_mmap, {
+        if length == 0 || offset < 0 {
+            return Err(LinuxError::EINVAL);
+        }
+
+        let prot = MmapProt::from_bits_truncate(prot);
+        let map_flags = MmapFlags::from_bits_truncate(flags);
+        let perm = MappingFlags::from(prot);
+        let aligned_len = align_up_4k(length);
+
+        let curr = current();
+        let mut aspace = curr.task_ext().aspace.lock();
+
+        let start = if map_flags.contains(MmapFlags::MAP_FIXED) {
+            VirtAddr::from(addr as usize)
+        } else {
+            let min_addr = VirtAddr::from(aspace.base().as_usize().max(PAGE_SIZE_4K));
+            let hint = if addr.is_null() {
+                min_addr
+            } else {
+                VirtAddr::from(addr as usize).max(min_addr)
+            };
+            let limit = VirtAddrRange::new(min_addr, aspace.end());
+            aspace
+                .find_free_area(hint, aligned_len, limit)
+                .ok_or(LinuxError::ENOMEM)?
+        };
+
+        aspace.map_alloc(start, aligned_len, perm, true)?;
+
+        if !map_flags.contains(MmapFlags::MAP_ANONYMOUS) {
+            let file = api::get_file_like(fd)?;
+            let old_pos = api::sys_lseek(fd, 0, 1);
+            if old_pos >= 0 {
+                api::sys_lseek(fd, offset as _, 0);
+            }
+            let mut buf = vec![0u8; length];
+            let mut read_total = 0;
+            while read_total < length {
+                let n = file.read(&mut buf[read_total..])?;
+                if n == 0 {
+                    break;
+                }
+                read_total += n;
+            }
+            if old_pos >= 0 {
+                api::sys_lseek(fd, old_pos, 0);
+            }
+            if read_total > 0 {
+                aspace.write(start, &buf[..read_total])?;
+            }
+        }
+
+        Ok(start.as_usize())
+    })
 }
 
 fn sys_openat(dfd: c_int, fname: *const c_char, flags: c_int, mode: api::ctypes::mode_t) -> isize {
